@@ -3,10 +3,31 @@ Script to get weather data for Vinnytsia region, Ukraine.
 Uses free APIs: wttr.in and Open-Meteo (no API keys required).
 """
 
+from flask import Flask, render_template, request
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from datetime import datetime
+
+app = Flask(__name__)
+
+CITIES = [
+    "Kyiv", "Kharkiv", "Lviv", "Dnipro", "Odesa", 
+    "Vinnytsia", "Zaporizhzhia", "Ivano-Frankivsk", "Chernivtsi", "Poltava"
+]
+
+CITY_COORDINATES = {
+    "Kyiv": {"lat": 50.4501, "lon": 30.5234},
+    "Kharkiv": {"lat": 49.9935, "lon": 36.2304},
+    "Lviv": {"lat": 49.8397, "lon": 24.0297},
+    "Dnipro": {"lat": 48.4647, "lon": 35.0462},
+    "Odesa": {"lat": 46.4825, "lon": 30.7233},
+    "Vinnytsia": {"lat": 49.2331, "lon": 28.4682},
+    "Zaporizhzhia": {"lat": 47.8388, "lon": 35.1396},
+    "Ivano-Frankivsk": {"lat": 48.9226, "lon": 24.7111},
+    "Chernivtsi": {"lat": 48.2909, "lon": 25.9345},
+    "Poltava": {"lat": 49.5883, "lon": 34.5514}
+}
 
 
 def get_retry_session(
@@ -31,44 +52,9 @@ def get_retry_session(
     return session
 
 
-def get_weather_wttr(city: str = "Vinnytsia") -> dict:
-    """
-    Get weather data via wttr.in API.
-    Simple and fast method without registration.
-    """
-    url = f"https://wttr.in/{city}?format=j1&lang=en"
-    session = get_retry_session()
-    
-    try:
-        response = session.get(url, timeout=15)
-        response.raise_for_status()
-        data = response.json()
-        
-        current = data["current_condition"][0]
-        
-        return {
-            "source": "wttr.in",
-            "city": city,
-            "temperature_C": current["temp_C"],
-            "feels_like_C": current["FeelsLikeC"],
-            "humidity_%": current["humidity"],
-            "description": current["weatherDesc"][0]["value"],
-            "wind_kmh": current["windspeedKmph"],
-            "wind_direction": current["winddir16Point"],
-            "pressure_mb": current["pressure"],
-            "visibility_km": current["visibility"],
-            "cloudcover_%": current["cloudcover"],
-            "observation_time": current["observation_time"]
-        }
-    except requests.RequestException as e:
-        return {"error": f"Failed to get data: {e}"}
-
-
-def get_weather_openmeteo(lat: float = 49.2331, lon: float = 28.4682) -> dict:
+def get_weather_openmeteo(lat: float, lon: float, city_name: str) -> dict:
     """
     Get weather data via Open-Meteo API.
-    Default coordinates are for Vinnytsia, Ukraine.
-    Provides detailed information and forecast.
     """
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
@@ -91,7 +77,7 @@ def get_weather_openmeteo(lat: float = 49.2331, lon: float = 28.4682) -> dict:
             "precipitation_sum",
             "weather_code"
         ],
-        "timezone": "Europe/Kiev",
+        "timezone": "auto",
         "forecast_days": 3
     }
     
@@ -113,13 +99,16 @@ def get_weather_openmeteo(lat: float = 49.2331, lon: float = 28.4682) -> dict:
             3: "Overcast",
             45: "Fog",
             48: "Depositing rime fog",
-            89: "Light drizzle",
             51: "Light drizzle",
             53: "Moderate drizzle",
             55: "Dense drizzle",
+            56: "Light freezing drizzle",
+            57: "Dense freezing drizzle",
             61: "Slight rain",
             63: "Moderate rain",
             65: "Heavy rain",
+            66: "Light freezing rain",
+            67: "Heavy freezing rain",
             71: "Slight snow",
             73: "Moderate snow",
             75: "Heavy snow",
@@ -149,7 +138,7 @@ def get_weather_openmeteo(lat: float = 49.2331, lon: float = 28.4682) -> dict:
         
         return {
             "source": "Open-Meteo",
-            "city": "Vinnytsia",
+            "city": city_name,
             "coordinates": {"latitude": lat, "longitude": lon},
             "current_weather": {
                 "temperature_C": current["temperature_2m"],
@@ -169,66 +158,32 @@ def get_weather_openmeteo(lat: float = 49.2331, lon: float = 28.4682) -> dict:
         return {"error": f"Failed to get data: {e}"}
 
 
-def get_text_weather(city: str = "Vinnytsia") -> str:
-    """
-    Get nicely formatted weather in text format (ASCII art).
-    """
-    url = f"https://wttr.in/{city}?lang=en"
-    session = get_retry_session()
+@app.route("/", methods=["GET", "POST"])
+def index():
+    weather_data = None
+    error = None
+    selected_city = "Vinnytsia"
     
-    try:
-        response = session.get(url, headers={"User-Agent": "curl"}, timeout=15)
-        response.raise_for_status()
-        return response.text
-    except requests.RequestException as e:
-        return f"Error: {e}"
-
-
-def print_weather_report():
-    """Print full weather report."""
-    print("=" * 60)
-    print("  WEATHER IN VINNYTSIA, UKRAINE")
-    print("=" * 60)
-    print(f"Request time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print()
+    if request.method == "POST":
+        selected_city = request.form.get("city")
     
-    # Data from wttr.in
-    print("Data from wttr.in:")
-    print("-" * 40)
-    wttr_data = get_weather_wttr("Vinnytsia")
-    if "error" not in wttr_data:
-        for key, value in wttr_data.items():
-            if key != "source":
-                print(f"  {key}: {value}")
-    else:
-        print(f"  {wttr_data['error']}")
-    print()
-    
-    # Data from Open-Meteo
-    print("Data from Open-Meteo:")
-    print("-" * 40)
-    meteo_data = get_weather_openmeteo()
-    if "error" not in meteo_data:
-        print("  Current weather:")
-        current = meteo_data["current_weather"]
-        for key, value in current.items():
-            print(f"    {key}: {value}")
-        
-        print("\n  3-day forecast:")
-        for day in meteo_data["forecast_3_days"]:
-            print(f"    {day['date']}: {day['weather']}, "
-                  f"{day['min_temp_C']}C - {day['max_temp_C']}C, "
-                  f"precipitation: {day['precipitation_mm']} mm")
-    else:
-        print(f"  {meteo_data['error']}")
-    print()
-    
-    print("=" * 60)
+    if selected_city in CITY_COORDINATES:
+        coords = CITY_COORDINATES[selected_city]
+        weather_data = get_weather_openmeteo(coords["lat"], coords["lon"], selected_city)
+        if "error" in weather_data:
+            error = weather_data["error"]
+            weather_data = None
+            
+    return render_template(
+        "index.html", 
+        cities=CITIES, 
+        selected_city=selected_city, 
+        weather=weather_data, 
+        error=error
+    )
 
 
 if __name__ == "__main__":
-    print_weather_report()
-    
-    # Also get text version (ASCII art)
-    print("\nASCII weather view:")
-    print(get_text_weather("Vinnytsia"))
+    print("Starting Weather App...")
+    print("Open http://127.0.0.1:5000 in your browser")
+    app.run(debug=True, port=5000)

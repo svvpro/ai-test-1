@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ukraine Weather</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <div class="weather-card">
+            <h1>Ukraine Weather 🇺🇦</h1>
+            
+            <form method="POST" class="search-form">
+                <select name="city" required>
+                    {% for city in cities %}
+                        <option value="{{ city }}" {% if selected_city == city %}selected{% endif %}>{{ city }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit">Get Weather</button>
+            </form>
+
+            {% if weather %}
+                <div class="current-weather">
+                    <div class="weather-desc">{{ weather.current_weather.description }}</div>
+                    <div class="temp-large">{{ weather.current_weather.temperature_C }}°C</div>
+                    <p>Feels like {{ weather.current_weather.feels_like_C }}°C</p>
+                </div>
+
+                <div class="details-grid">
+                    <div class="detail-item">
+                        <span class="detail-label">Humidity</span>
+                        <span class="detail-value">{{ weather.current_weather['humidity_%'] }}%</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Wind</span>
+                        <span class="detail-value">{{ weather.current_weather.wind_kmh }} km/h</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Pressure</span>
+                        <span class="detail-value">{{ weather.current_weather.pressure_hPa }} hPa</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Precipitation</span>
+                        <span class="detail-value">{{ weather.current_weather.precipitation_mm }} mm</span>
+                    </div>
+                </div>
+
+                <div class="forecast-section">
+                    <h2>3-Day Forecast</h2>
+                    {% for day in weather.forecast_3_days %}
+                        <div class="forecast-item">
+                            <span class="date">{{ day.date }}</span>
+                            <span class="desc">{{ day.weather }}</span>
+                            <span class="temps">{{ day.min_temp_C }}° / {{ day.max_temp_C }}°</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            
+            {% if error %}
+                <div class="error-message" style="color: #ff6b6b; text-align: center; margin-top: 20px;">
+                    {{ error }}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>
